@@ -141,7 +141,7 @@ public abstract class SerializeUtilCore {
 					if (element == null)
 						jsonList.add(JsonNull.INSTANCE);
 
-					if (element instanceof Boolean)
+					else if (element instanceof Boolean)
 						jsonList.add(new JsonPrimitive((Boolean) element));
 
 					else if (element instanceof Character)
@@ -250,7 +250,7 @@ public abstract class SerializeUtilCore {
 		}
 
 		if (classOf == String.class)
-			object = object.toString();
+			object = object instanceof List ? CommonCore.join((List<?>) object, "\n") : object.toString();
 
 		else if (classOf == Byte.class)
 			object = Byte.parseByte(object.toString().replace("_", ""));
