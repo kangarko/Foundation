@@ -334,7 +334,7 @@ public final class ConfigItems<T extends YamlConfig> {
 				this.items.add(item);
 				this.itemNames.add(name);
 
-				for (final String oldName : item.getStringList(OLD_NAMES_PATH))
+				for (final String oldName : this.getOldNames(item))
 					this.oldNamesMap.put(oldName.toLowerCase(Locale.ROOT), item);
 
 				// Custom reordering
@@ -404,7 +404,7 @@ public final class ConfigItems<T extends YamlConfig> {
 
 		final List<String> oldNames = new ArrayList<>();
 
-		for (final String previousName : item.getStringList(OLD_NAMES_PATH))
+		for (final String previousName : this.getOldNames(item))
 			if (!previousName.equalsIgnoreCase(newName) && !previousName.equalsIgnoreCase(oldName))
 				oldNames.add(previousName);
 
@@ -453,6 +453,9 @@ public final class ConfigItems<T extends YamlConfig> {
 	}
 
 	public List<String> getOldNames(@NonNull final T item) {
+		if (!item.isSet(OLD_NAMES_PATH))
+			return new ArrayList<>();
+
 		return item.getStringList(OLD_NAMES_PATH);
 	}
 
