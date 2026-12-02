@@ -88,7 +88,7 @@ public abstract class CreatePrompt<T> extends SimplePrompt {
 	 * @see org.mineacademy.fo.conversation.SimplePrompt#getPrompt(org.bukkit.conversations.ConversationContext)
 	 */
 	@Override
-	protected final String getPrompt(final ConversationContext context) {
+	protected String getPrompt(final ConversationContext context) {
 		return Lang.legacy("conversation-create-prompt", "object", this.objectName);
 	}
 
@@ -97,10 +97,7 @@ public abstract class CreatePrompt<T> extends SimplePrompt {
 	 */
 	@Override
 	protected final boolean isInputValid(final ConversationContext context, final String input) {
-		if (input.contains(" ") && !this.allowSpaces())
-			return false;
-
-		return ENGLISH_ONLY_PATTERN.matcher(input).matches() && input.length() >= 3 && input.length() <= 24 && this.findByName(input) == null;
+		return isValidName(input, this.allowSpaces()) && this.findByName(input) == null;
 	}
 
 	/**
@@ -144,5 +141,9 @@ public abstract class CreatePrompt<T> extends SimplePrompt {
 
 			this.onCreateFinish(this.getPlayer(event.getContext()), this.create(this.name));
 		}
+	}
+
+	public static boolean isValidName(final String name, final boolean allowSpaces) {
+		return (allowSpaces || !name.contains(" ")) && ENGLISH_ONLY_PATTERN.matcher(name).matches() && name.length() >= 3 && name.length() <= 24;
 	}
 }

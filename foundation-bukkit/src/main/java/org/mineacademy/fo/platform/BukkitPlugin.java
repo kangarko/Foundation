@@ -706,7 +706,7 @@ public abstract class BukkitPlugin extends JavaPlugin implements Listener, Found
 			CommonCore.log("&cPlugin might not shut down property. Got " + t.getClass().getSimpleName() + ": " + t.getMessage());
 		}
 
-		if (CompMetadata.isLegacy() && CompMetadata.MetadataFile.getInstance().getFile() != null)
+		if (CompMetadata.MetadataFile.getInstance().getFile() != null)
 			CompMetadata.MetadataFile.getInstance().save();
 
 		for (final Player online : Remain.getOnlinePlayers()) {
@@ -788,7 +788,7 @@ public abstract class BukkitPlugin extends JavaPlugin implements Listener, Found
 		try {
 			this.onPluginPreReload();
 
-			if (CompMetadata.isLegacy() && CompMetadata.MetadataFile.getInstance().getFile() != null)
+			if (CompMetadata.MetadataFile.getInstance().getFile() != null)
 				CompMetadata.MetadataFile.getInstance().save();
 
 			AutoRegisterScanner.reloadSettings();

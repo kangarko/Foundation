@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -77,7 +78,7 @@ public final class CompMetadata {
 	/**
 	 * Caches {@link NamespacedKey} for performance purposes
 	 */
-	private static Map<String, Object> namespacedCache = new HashMap<>();
+	private static Map<String, Object> namespacedCache = new ConcurrentHashMap<>();
 
 	// ----------------------------------------------------------------------------------------
 	// Setting metadata
@@ -410,7 +411,7 @@ public final class CompMetadata {
 		/**
 		 * Stores entity metadata by UUID
 		 */
-		private final Map<UUID, Map<String, String>> entityMetadata = new HashMap<>();
+		private final Map<UUID, Map<String, String>> entityMetadata = new ConcurrentHashMap<>();
 
 		/**
 		 * Stores tile entity metadata by Location
@@ -483,6 +484,12 @@ public final class CompMetadata {
 			this.entityMetadata.remove(uniqueId);
 		}
 
+		public Map<UUID, Map<String, String>> getEntityMetadata() {
+			this.loadIfHasnt();
+
+			return this.entityMetadata;
+		}
+
 		private void loadEntities() {
 			this.entityMetadata.clear();
 
@@ -494,7 +501,7 @@ public final class CompMetadata {
 					final List<String> metadata = (List<String>) raw;
 
 					if (!metadata.isEmpty()) {
-						final Map<String, String> converted = new HashMap<>();
+						final Map<String, String> converted = new ConcurrentHashMap<>();
 
 						for (final String meta : metadata) {
 							final String[] parts = meta.split(DELIMITER);
@@ -511,7 +518,7 @@ public final class CompMetadata {
 					final SerializedMap data = SerializedMap.fromObject(raw);
 
 					if (!data.isEmpty()) {
-						final Map<String, String> converted = new HashMap<>();
+						final Map<String, String> converted = new ConcurrentHashMap<>();
 
 						for (final Map.Entry<String, Object> entry : data.entrySet())
 							converted.put(entry.getKey(), entry.getValue().toString());
@@ -563,7 +570,7 @@ public final class CompMetadata {
 			this.loadIfHasnt();
 			this.set("Initialized", true);
 
-			final Map<String, String> metadata = this.entityMetadata.getOrDefault(entityUid, new HashMap<>());
+			final Map<String, String> metadata = this.entityMetadata.getOrDefault(entityUid, new ConcurrentHashMap<>());
 			final boolean remove = value == null || "".equals(value);
 
 			if (remove)

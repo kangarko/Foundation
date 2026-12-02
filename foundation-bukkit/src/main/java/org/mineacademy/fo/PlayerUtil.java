@@ -685,6 +685,8 @@ public final class PlayerUtil {
 	 * @param duration       the duration in ticks
 	 */
 	public static void setTemporaryInventoryTitle(@NonNull final Menu menu, @NonNull final Player player, @NonNull final String temporaryTitle, @NonNull final String oldTitle, final int duration) {
+		if (!menu.isViewing(player))
+			return;
 
 		// Send the packet
 		Remain.updateInventoryTitle(player, MinecraftVersion.atLeast(V.v1_13) ? temporaryTitle.replace("%", "%%") : temporaryTitle);
@@ -696,9 +698,7 @@ public final class PlayerUtil {
 			pending.cancel();
 
 		pending = Platform.runTask(duration, () -> {
-			final Menu futureMenu = Menu.getMenu(player);
-
-			if (futureMenu != null && futureMenu.getClass().getName().equals(menu.getClass().getName()))
+			if (menu.isViewing(player))
 				Remain.updateInventoryTitle(player, oldTitle);
 		});
 

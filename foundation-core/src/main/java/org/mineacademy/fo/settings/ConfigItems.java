@@ -3,8 +3,10 @@ package org.mineacademy.fo.settings;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -30,14 +32,17 @@ import lombok.NonNull;
  */
 public final class ConfigItems<T extends YamlConfig> {
 
+	private static final String OLD_NAMES_PATH = "Old_Names";
+
 	/**
 	 * A map and a list of all loaded items for performance. Concurrent because on Folia
 	 * items are read and mutated from different region threads, such as RegionTracker
 	 * iterating disk regions every second while a command thread creates one.
 	 */
 	private final Map<String, T> loadedItemsMap = new ConcurrentHashMap<>();
-	private List<T> items = new CopyOnWriteArrayList<>(); // non final, can be sorted later
-	private final List<String> itemNames = new CopyOnWriteArrayList<>();
+	private final Map<String, T> oldNamesMap    = new ConcurrentHashMap<>();
+	private List<T> items                       = new CopyOnWriteArrayList<>(); // non final, can be sorted later
+	private final List<String> itemNames        = new CopyOnWriteArrayList<>();
 
 	/**
 	 * The item type this class stores, such as "variable, "format", or "arena class"
@@ -211,6 +216,7 @@ public final class ConfigItems<T extends YamlConfig> {
 
 		// Clear old items
 		this.loadedItemsMap.clear();
+		this.oldNamesMap.clear();
 		this.items.clear();
 		this.itemNames.clear();
 
@@ -268,7 +274,7 @@ public final class ConfigItems<T extends YamlConfig> {
 	 * @return
 	 */
 	public T loadOrCreateItem(@NonNull final String name, final Supplier<T> instantiator) {
-		ValidCore.checkBoolean(!this.isItemLoaded(name), "Item " + (this.type == null ? "" : this.type + " ") + "named " + name + " already exists! Available: " + this.getItemNames());
+		ValidCore.checkBoolean(this.findLoadedItem(name) == null, "Item " + (this.type == null ? "" : this.type + " ") + "named " + name + " already exists! Available: " + this.getItemNames());
 
 		// Create a new instance of our item
 		T item = null;
@@ -328,6 +334,9 @@ public final class ConfigItems<T extends YamlConfig> {
 				this.items.add(item);
 				this.itemNames.add(name);
 
+				for (final String oldName : item.getStringList(OLD_NAMES_PATH))
+					this.oldNamesMap.put(oldName.toLowerCase(Locale.ROOT), item);
+
 				// Custom reordering
 				if (this.listComparator != null)
 					this.items = this.listComparator.apply(this.items);
@@ -363,18 +372,108 @@ public final class ConfigItems<T extends YamlConfig> {
 		final T item = this.findItem(name);
 		ValidCore.checkNotNull(item, ChatUtil.capitalize(this.type) + " " + name + " not loaded. Available: " + this.getItemNames());
 
+		final String fileName = item.getFileName();
+
 		if (this.singleFile)
 			item.save("", null);
 		else
 			item.getFile().delete();
 
-		this.loadedItemsMap.remove(name);
+		this.loadedItemsMap.remove(fileName);
+		this.oldNamesMap.values().removeIf(value -> value == item);
 		this.items.remove(item);
-		this.itemNames.remove(name);
+		this.itemNames.remove(fileName);
+	}
+
+	public void renameItem(@NonNull final T item, @NonNull final String newName) {
+		final File newFile   = this.getItemFile(newName);
+		final String oldName = item.getFileName();
+		final T existing     = this.findItem(newName);
+
+		ValidCore.checkBoolean(this.loadedItemsMap.get(oldName) == item, "Cannot rename " + oldName + " because it is not loaded. Available: " + this.getItemNames());
+		ValidCore.checkBoolean(existing == null || existing == item, ChatUtil.capitalize(this.type) + " named " + newName + " already exists");
+
+		if (oldName.equals(newName))
+			return;
+
+		final boolean caseOnly = oldName.equalsIgnoreCase(newName);
+		final File oldFile     = item.getFile();
+
+		if (newFile.exists() && !caseOnly)
+			throw new FoException("Cannot rename " + oldFile + " because " + newFile + " already exists", false);
+
+		final List<String> oldNames = new ArrayList<>();
+
+		for (final String previousName : item.getStringList(OLD_NAMES_PATH))
+			if (!previousName.equalsIgnoreCase(newName) && !previousName.equalsIgnoreCase(oldName))
+				oldNames.add(previousName);
+
+		if (!caseOnly)
+			oldNames.add(oldName);
+
+		if (!oldFile.renameTo(newFile))
+			throw new FoException("Unable to rename " + oldFile + " to " + newFile.getName() + ", check that the server can write to " + oldFile.getParentFile(), false);
+
+		item.setFile(newFile);
+
+		this.loadedItemsMap.remove(oldName);
+		this.loadedItemsMap.put(newName, item);
+		this.oldNamesMap.values().removeIf(value -> value == item);
+
+		for (final String previousName : oldNames)
+			this.oldNamesMap.put(previousName.toLowerCase(Locale.ROOT), item);
+
+		this.itemNames.remove(oldName);
+		this.itemNames.add(newName);
+
+		if (this.listComparator != null)
+			this.items = this.listComparator.apply(this.items);
+
+		Collections.sort(this.itemNames, String.CASE_INSENSITIVE_ORDER);
+
+		item.set(OLD_NAMES_PATH, oldNames.isEmpty() ? null : oldNames);
+		item.save();
+	}
+
+	public T duplicateItem(@NonNull final T item, @NonNull final String newName) {
+		final File newFile = this.getItemFile(newName);
+
+		ValidCore.checkBoolean(this.findItem(newName) == null, ChatUtil.capitalize(this.type) + " named " + newName + " already exists");
+
+		if (newFile.exists())
+			throw new FoException("Cannot duplicate " + item.getFile() + " because " + newFile + " already exists", false);
+
+		final YamlConfig copy = YamlConfig.fromFile(item.getFile());
+
+		copy.setFile(newFile);
+		copy.set(OLD_NAMES_PATH, null);
+		copy.save();
+
+		return this.loadOrCreateItem(newName);
+	}
+
+	public List<String> getOldNames(@NonNull final T item) {
+		return item.getStringList(OLD_NAMES_PATH);
+	}
+
+	public String findFreeName(@NonNull final String name) {
+		String freeName = name;
+
+		for (int number = 1; this.isItemLoaded(freeName) || this.getItemFile(freeName).exists(); number++)
+			freeName = name + number;
+
+		return freeName;
+	}
+
+	private File getItemFile(final String name) {
+		ValidCore.checkBoolean(!this.singleFile, "All items in " + this.folder + " share one file, so " + name + " has no file of its own");
+		ValidCore.checkBoolean(new File(name).getName().equals(name), ChatUtil.capitalize(this.type) + " name cannot be a path: " + name);
+
+		return FileUtil.getFile(this.folder + "/" + name + ".yml");
 	}
 
 	/**
-	 * Check if the given item by name is loaded
+	 * Check if the given name belongs to a loaded item, or was its name before a rename
 	 *
 	 * @param name
 	 * @return
@@ -384,12 +483,18 @@ public final class ConfigItems<T extends YamlConfig> {
 	}
 
 	/**
-	 * Return the item instance by name, or null if not loaded
+	 * Return the item instance by name, or by its name before a rename, or null if not loaded
 	 *
 	 * @param name
 	 * @return
 	 */
 	public T findItem(@NonNull final String name) {
+		final T item = this.findLoadedItem(name);
+
+		return item != null ? item : this.oldNamesMap.get(name.toLowerCase(Locale.ROOT));
+	}
+
+	private T findLoadedItem(final String name) {
 		final T item = this.loadedItemsMap.get(name);
 
 		// Fallback to case insensitive
