@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -2047,6 +2048,37 @@ public final class Remain extends RemainCore {
 		ValidCore.checkBoolean(command.isRegistered(), "Command /" + command.getLabel() + " could not have been registered properly!");
 	}
 
+	public static void registerCommandBesideOthers(final Command command) {
+		final Map<String, Command> knownCommands = getKnownCommands();
+		final String prefix                      = BukkitPlugin.getInstance().getName().toLowerCase(Locale.ROOT);
+		final String label                       = command.getLabel().toLowerCase(Locale.ROOT);
+
+		putIfFree(knownCommands, prefix + ":" + label, command);
+
+		if (!putIfFree(knownCommands, label, command))
+			command.setLabel(prefix + ":" + label);
+
+		for (final Iterator<String> iterator = command.getAliases().iterator(); iterator.hasNext();) {
+			final String alias = iterator.next().toLowerCase(Locale.ROOT);
+
+			putIfFree(knownCommands, prefix + ":" + alias, command);
+
+			if (!putIfFree(knownCommands, alias, command))
+				iterator.remove();
+		}
+
+		command.register(getCommandMap());
+	}
+
+	private static boolean putIfFree(final Map<String, Command> knownCommands, final String name, final Command command) {
+		if (knownCommands.containsKey(name))
+			return false;
+
+		knownCommands.put(name, command);
+
+		return true;
+	}
+
 	/**
 	 * Sends to the player the block update packet of the given block, typically
 	 * to reset it back to the real state
@@ -3031,10 +3063,7 @@ public final class Remain extends RemainCore {
 			}
 
 			// Delete command + aliases from server's command map.
-			final Field knownCommandsFields = SimpleCommandMap.class.getDeclaredField("knownCommands");
-			knownCommandsFields.setAccessible(true);
-
-			final Map<String, Command> knownCommands = (Map<String, Command>) knownCommandsFields.get(getCommandMap());
+			final Map<String, Command> knownCommands = getKnownCommands();
 
 			knownCommands.remove(label);
 
@@ -3044,6 +3073,23 @@ public final class Remain extends RemainCore {
 
 		} catch (final ReflectiveOperationException ex) {
 			throw new FoException(ex, "Failed to unregister command /" + label);
+		}
+	}
+
+	public static void unregisterCommand(final Command command) {
+		getKnownCommands().values().removeIf(registered -> registered == command);
+		command.unregister(getCommandMap());
+	}
+
+	private static Map<String, Command> getKnownCommands() {
+		try {
+			final Field knownCommandsField = SimpleCommandMap.class.getDeclaredField("knownCommands");
+			knownCommandsField.setAccessible(true);
+
+			return (Map<String, Command>) knownCommandsField.get(getCommandMap());
+
+		} catch (final ReflectiveOperationException ex) {
+			throw new FoException(ex, "Failed to read the commands of the command map");
 		}
 	}
 

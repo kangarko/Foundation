@@ -443,6 +443,12 @@ public abstract class FileConfig extends ConfigSection {
 			ex.printStackTrace();
 
 			return null;
+
+		} catch (final NumberFormatException ex) {
+			if (!Number.class.isAssignableFrom(typeOf))
+				throw ex;
+
+			throw new FoException("Invalid value '" + object + "' at '" + path + "'" + (this.file != null ? " in " + this.file.getName() : "") + ", expected " + (typeOf == Double.class || typeOf == Float.class ? "a number" : "a whole number") + ".", false);
 		}
 	}
 

@@ -5,6 +5,8 @@ import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -85,6 +87,8 @@ import net.kyori.adventure.text.event.HoverEventSource;
 final class BukkitPlatform extends FoundationPlatform {
 
 	private static BukkitAudiences adventure;
+
+	private final Map<SimpleCommandCore, BukkitCommandImpl> registeredCommands = Collections.synchronizedMap(new IdentityHashMap<>());
 
 	public static BukkitAudiences getAdventure() {
 		ValidCore.checkNotNull(hasAdventure(), "Adventure not initialized or not available!");
@@ -646,7 +650,14 @@ final class BukkitPlatform extends FoundationPlatform {
 		if (oldCommand != null && unregisterOldCommand)
 			Remain.unregisterCommand(oldCommand.getLabel(), unregisterOldAliases);
 
-		Remain.registerCommand(new BukkitCommandImpl(command));
+		final BukkitCommandImpl bukkitCommand = new BukkitCommandImpl(command);
+
+		if (unregisterOldCommand)
+			Remain.registerCommand(bukkitCommand);
+		else
+			Remain.registerCommandBesideOthers(bukkitCommand);
+
+		this.registeredCommands.put(command, bukkitCommand);
 	}
 
 	@Override
@@ -731,6 +742,10 @@ final class BukkitPlatform extends FoundationPlatform {
 
 	@Override
 	public void unregisterCommand(final SimpleCommandCore command) {
-		Remain.unregisterCommand(command.getLabel());
+		final BukkitCommandImpl bukkitCommand = this.registeredCommands.remove(command);
+
+		ValidCore.checkNotNull(bukkitCommand, "The command /" + command.getLabel() + " was not registered through Foundation");
+
+		Remain.unregisterCommand(bukkitCommand);
 	}
 }

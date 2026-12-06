@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.mineacademy.fo.CommonCore;
 import org.mineacademy.fo.exception.FoException;
 import org.mineacademy.fo.exception.YamlSyntaxError;
 import org.mineacademy.fo.platform.Platform;
@@ -55,12 +56,15 @@ public final class ReloadCommand extends SimpleCommandCore {
 
 			collectYamlFiles(Platform.getPlugin().getDataFolder(), yamlFiles);
 
-			for (final File file : yamlFiles)
+			for (final File file : yamlFiles) {
+				if (!Platform.getPlugin().isCheckedBeforeReload(file))
+					continue;
+
 				try {
 					YamlConfig.fromFile(file);
 
 				} catch (final YamlSyntaxError err) {
-					err.printStackTrace();
+					CommonCore.warning(err.getMessage());
 
 					erroredFiles.add(file.getName());
 
@@ -69,6 +73,7 @@ public final class ReloadCommand extends SimpleCommandCore {
 					// the plugin folder. Only the code loading it as a configuration can tell whether that
 					// is a problem, and it reports it then.
 				}
+			}
 
 			if (!erroredFiles.isEmpty()) {
 				command.tellError(Lang.component("command-reload-file-load-error", "files", String.join(", ", erroredFiles)));
@@ -81,9 +86,14 @@ public final class ReloadCommand extends SimpleCommandCore {
 			command.tellSuccess(Lang.component("command-reload-success"));
 
 		} catch (final Throwable t) {
+			final Throwable mistake = CommonCore.findUserMistake(t);
+
 			command.tellError(Lang.component("command-reload-fail", "error", t.getMessage() != null ? t.getMessage() : "unknown"));
 
-			t.printStackTrace();
+			if (mistake == null)
+				t.printStackTrace();
+			else if (!command.audience.isConsole())
+				CommonCore.warning(mistake.getMessage());
 		}
 	}
 

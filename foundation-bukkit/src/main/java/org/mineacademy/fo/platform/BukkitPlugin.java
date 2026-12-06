@@ -7,7 +7,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 import org.mineacademy.fo.CommonCore;
@@ -810,10 +812,23 @@ public abstract class BukkitPlugin extends JavaPlugin implements Listener, Found
 	 */
 	@Override
 	public final void disable() {
-		if (!this.starting)
+		if (this.starting)
+			this.stopListenersAndTasks();
+		else
 			this.getServer().getPluginManager().disablePlugin(this);
 
 		this.platformEnabled = false;
+	}
+
+	private void stopListenersAndTasks() {
+		HandlerList.unregisterAll((Plugin) this);
+
+		if (Remain.isFolia()) {
+			this.getServer().getGlobalRegionScheduler().cancelTasks(this);
+			this.getServer().getAsyncScheduler().cancelTasks(this);
+
+		} else
+			this.getServer().getScheduler().cancelTasks(this);
 	}
 
 	// ----------------------------------------------------------------------------------------

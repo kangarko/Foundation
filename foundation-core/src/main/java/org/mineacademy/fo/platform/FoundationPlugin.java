@@ -245,6 +245,10 @@ public interface FoundationPlugin {
 		Platform.runTaskAsync(new BuiltByBitUpdateCheck());
 	}
 
+	default boolean isCheckedBeforeReload(final File file) {
+		return true;
+	}
+
 	/**
 	 * Return true if the plugin is enabled.
 	 *
