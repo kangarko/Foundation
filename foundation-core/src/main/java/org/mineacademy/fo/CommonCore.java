@@ -1188,7 +1188,7 @@ public abstract class CommonCore {
 			final New result = converter.convert(old);
 
 			if (result != null)
-				copy.add(converter.convert(old));
+				copy.add(result);
 		}
 
 		return copy;
@@ -1250,7 +1250,7 @@ public abstract class CommonCore {
 			final New result = converter.convert(old);
 
 			if (result != null)
-				copy.add(converter.convert(old));
+				copy.add(result);
 		}
 
 		return copy;
