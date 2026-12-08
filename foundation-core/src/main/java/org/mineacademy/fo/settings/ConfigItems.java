@@ -235,13 +235,17 @@ public final class ConfigItems<T extends YamlConfig> {
 			// Load items on our disk
 			final File[] files = FileUtil.getFiles(this.folder, "yml");
 
-			for (final File file : files)
-				if (loader != null)
+			for (final File file : files) {
+				final String name = FileUtil.getFileName(file);
+				final T existing  = this.findLoadedItem(name);
+
+				if (existing != null)
+					CommonCore.warning("Skipping " + file + " because " + existing.getFile() + " has the same name in another letter case. Merge the two files or rename one of them.");
+
+				else if (loader != null)
 					loader.accept(file);
 
 				else {
-					final String name = FileUtil.getFileName(file);
-
 					try {
 						this.loadOrCreateItem(name);
 
@@ -249,6 +253,7 @@ public final class ConfigItems<T extends YamlConfig> {
 						CommonCore.error(t, "Error loading " + file);
 					}
 				}
+			}
 		}
 	}
 
