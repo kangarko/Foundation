@@ -12,6 +12,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -2708,6 +2709,7 @@ class VaultHook {
 final class PlaceholderAPIHook {
 
 	private final FoundationPlaceholderAPIInjector injector;
+	private final Set<String> skippedExpansions = ConcurrentHashMap.newKeySet();
 	private Map<String, Object> hooks;
 
 	PlaceholderAPIHook() {
@@ -2771,28 +2773,31 @@ final class PlaceholderAPIHook {
 
 		// MineAcademy edit: Case insensitive
 		for (final PlaceholderExpansion expansion : expansions) {
-			final String expansionClass = expansion == null ? "null" : expansion.getClass().getName();
+			if (expansion == null)
+				continue;
+
+			final String expansionClass = expansion.getClass().getName();
 
 			try {
-				// Ignore our internal expansion and poorly coded ones
-				if (expansion != null) {
-					if (expansion.getVersion() != null && expansion.getVersion().equals("foundation-internal"))
-						continue;
+				final String identifier = expansion.getIdentifier();
 
-					if (expansion.getIdentifier() == null) {
-						Common.warning("The PlaceholderAPI expansion " + expansionClass + " is wrongly coded as it's missing an identifier! Skipping...");
+				if (identifier == null) {
+					this.warnSkipped(expansionClass, "it is missing an identifier");
 
-						continue;
-					}
-
-					// Sigh for a few extensions that don't follow the API
-					this.hooks.put(expansion.getIdentifier().toLowerCase(), expansion);
+					continue;
 				}
 
+				this.hooks.put(identifier.toLowerCase(), expansion);
+
 			} catch (final Throwable t) {
-				Common.error(t, "Failed to register PlaceholderAPI extension " + expansionClass);
+				this.warnSkipped(expansionClass, "it threw " + t + ", update the plugin that provides it");
 			}
 		}
+	}
+
+	private void warnSkipped(final String expansionClass, final String reason) {
+		if (this.skippedExpansions.add(expansionClass))
+			Common.warning("Skipping the PlaceholderAPI expansion " + expansionClass + " because " + reason + ". This is not our bug.");
 	}
 
 	private String setPlaceholders(final OfflinePlayer player, final String text) {
@@ -3311,12 +3316,12 @@ class WorldGuardHook {
 	public List<String> getRegionsAt(final Location location) {
 		final List<String> list = new ArrayList<>();
 
-		this.getApplicableRegions(location).forEach(region -> {
+		for (final ProtectedRegion region : this.getApplicableRegions(location)) {
 			final String name = CompChatColor.stripColorCodes(region.getId());
 
 			if (!name.startsWith("__"))
 				list.add(name);
-		});
+		}
 
 		return list;
 	}
@@ -3324,6 +3329,10 @@ class WorldGuardHook {
 	public Region getRegion(final String name) {
 		for (final World w : Bukkit.getWorlds()) {
 			final Object rm = this.getRegionManager(w);
+
+			if (rm == null)
+				continue;
+
 			if (this.legacy)
 				try {
 
@@ -3356,9 +3365,7 @@ class WorldGuardHook {
 					}
 
 				} catch (final Throwable t) {
-					t.printStackTrace();
-
-					throw new FoException("Failed WorldEdit 6 legacy hook, see above and report");
+					throw new FoException(t, "Failed WorldGuard 6 legacy hook");
 				}
 			else
 				for (final ProtectedRegion reg : ((com.sk89q.worldguard.protection.managers.RegionManager) rm).getRegions().values())
@@ -3384,6 +3391,10 @@ class WorldGuardHook {
 
 		for (final World w : Bukkit.getWorlds()) {
 			final Object rm = this.getRegionManager(w);
+
+			if (rm == null)
+				continue;
+
 			if (this.legacy)
 				try {
 					final Map<?, ?> regionMap = (Map<?, ?>) rm.getClass().getMethod("getRegions").invoke(rm);
@@ -3400,9 +3411,7 @@ class WorldGuardHook {
 							list.add(name);
 					}
 				} catch (final Throwable t) {
-					t.printStackTrace();
-
-					throw new FoException("Failed WorldEdit 6 legacy hook, see above and report");
+					throw new FoException(t, "Failed WorldGuard 6 legacy hook");
 				}
 			else
 				((com.sk89q.worldguard.protection.managers.RegionManager) rm)
@@ -3423,14 +3432,15 @@ class WorldGuardHook {
 	private Iterable<ProtectedRegion> getApplicableRegions(final Location loc) {
 		final Object rm = this.getRegionManager(loc.getWorld());
 
+		if (rm == null)
+			return new ArrayList<>();
+
 		if (this.legacy)
 			try {
 				return (Iterable<ProtectedRegion>) rm.getClass().getMethod("getApplicableRegions", Location.class).invoke(rm, loc);
 
 			} catch (final Throwable t) {
-				t.printStackTrace();
-
-				throw new FoException("Failed WorldEdit 6 legacy hook, see above and report");
+				throw new FoException(t, "Failed WorldGuard 6 legacy hook");
 			}
 
 		return ((com.sk89q.worldguard.protection.managers.RegionManager) rm)
@@ -3438,14 +3448,15 @@ class WorldGuardHook {
 	}
 
 	private Object getRegionManager(final World w) {
+		if (!Bukkit.getPluginManager().isPluginEnabled("WorldGuard"))
+			return null;
+
 		if (this.legacy)
 			try {
 				return Class.forName("com.sk89q.worldguard.bukkit.WGBukkit").getMethod("getRegionManager", World.class).invoke(null, w);
 
 			} catch (final Throwable t) {
-				t.printStackTrace();
-
-				throw new FoException("Failed WorldGuard 6 legacy hook, see above and report");
+				throw new FoException(t, "Failed WorldGuard 6 legacy hook");
 			}
 
 		// Causes class errors.
@@ -3462,9 +3473,7 @@ class WorldGuardHook {
 			return t.getClass().getMethod("get", Class.forName("com.sk89q.worldedit.world.World")).invoke(t, bwClassNew.newInstance(w));
 
 		} catch (final Throwable t) {
-			t.printStackTrace();
-
-			throw new FoException("Failed WorldGuard hook, see above and report");
+			throw new FoException(t, "Failed WorldGuard hook");
 		}
 	}
 }
