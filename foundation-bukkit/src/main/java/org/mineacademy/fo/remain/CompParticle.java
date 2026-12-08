@@ -140,8 +140,8 @@ public enum CompParticle {
 	SMOKE_LARGE("SMOKE_LARGE", "LARGE_SMOKE"),
 	SMOKE_NORMAL("SMOKE_NORMAL", "SMOKE"),
 	SNEEZE("SNEEZE", "SNEEZE"),
-	SNOW_SHOVEL("SNOW_SHOVEL", "SNOW_SHOVEL"),
-	SNOWBALL("SNOWBALL", "ITEM_SNOWBALL"),
+	SNOW_SHOVEL("SNOW_SHOVEL", "SNOW_SHOVEL", CompMaterial.SNOWBALL),
+	SNOWBALL("SNOWBALL", "ITEM_SNOWBALL", CompMaterial.SNOWBALL),
 	SNOWFLAKE("SNOWFLAKE", "SNOWFLAKE"),
 	SONIC_BOOM("SONIC_BOOM", "SONIC_BOOM"),
 	SOUL("SOUL", "SOUL"),
@@ -207,7 +207,10 @@ public enum CompParticle {
 	// Up to Minecraft 26.3
 	ORANGE_POPLAR_LEAVES("ORANGE_POPLAR_LEAVES", "ORANGE_POPLAR_LEAVES"),
 	RED_POPLAR_LEAVES("RED_POPLAR_LEAVES", "RED_POPLAR_LEAVES"),
-	YELLOW_POPLAR_LEAVES("YELLOW_POPLAR_LEAVES", "YELLOW_POPLAR_LEAVES");
+	YELLOW_POPLAR_LEAVES("YELLOW_POPLAR_LEAVES", "YELLOW_POPLAR_LEAVES"),
+
+	// Up to Minecraft 26.4
+	FREEZING("FREEZING", "FREEZING");
 
 	/**
 	 * Hardcoded values for best performance
@@ -244,10 +247,17 @@ public enum CompParticle {
 	 */
 	private final Constructor<?> packetConstructor;
 
-	@SuppressWarnings("rawtypes")
+	private final CompMaterial itemReplacement;
+
 	CompParticle(final String nameLegacy, final String nameModern) {
+		this(nameLegacy, nameModern, null);
+	}
+
+	@SuppressWarnings("rawtypes")
+	CompParticle(final String nameLegacy, final String nameModern, final CompMaterial itemReplacement) {
 		this.nameLegacy = nameLegacy;
 		this.nameModern = nameModern;
+		this.itemReplacement = itemReplacement;
 
 		try {
 
@@ -296,6 +306,9 @@ public enum CompParticle {
 
 				if (particleInstance == null)
 					particleInstance = ReflectionUtil.lookupEnumSilent(particleClass, this.name());
+
+				if (particleInstance == null && this.itemReplacement != null)
+					particleInstance = ReflectionUtil.lookupEnumSilent(particleClass, "ITEM");
 
 				this.bukkitEnumParticle = particleInstance;
 
@@ -451,7 +464,7 @@ public enum CompParticle {
 
 					// Some particles require a data object and would crash the server if spawned without one
 					if (dataType != Void.class) {
-						final Object defaultData = getDefaultData(dataType, location);
+						final Object defaultData = this.getDefaultData(dataType, location);
 
 						// Spawn with a sensible default; skip if we have no default for this data type to avoid a crash
 						if (defaultData != null)
@@ -542,7 +555,7 @@ public enum CompParticle {
 
 					// Some particles require a data object and would crash the server if spawned without one
 					if (dataType != Void.class) {
-						final Object defaultData = getDefaultData(dataType, location);
+						final Object defaultData = this.getDefaultData(dataType, location);
 
 						// Spawn with a sensible default; skip if we have no default for this data type to avoid a crash
 						if (defaultData != null)
@@ -574,7 +587,10 @@ public enum CompParticle {
 	 *
 	 * Returns null for an unknown data type, in which case the particle is skipped.
 	 */
-	private static Object getDefaultData(final Class<?> dataType, final Location location) {
+	private Object getDefaultData(final Class<?> dataType, final Location location) {
+		if (this.itemReplacement != null)
+			return this.itemReplacement.toItem();
+
 		switch (dataType.getSimpleName()) {
 			case "BlockData":
 				return Material.STONE.createBlockData();

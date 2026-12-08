@@ -225,6 +225,10 @@ public final class CompEntityType {
 	public static final EntityType POPLAR_BOAT = find(-1, null, "POPLAR_BOAT");
 	public static final EntityType POPLAR_CHEST_BOAT = find(-1, null, "POPLAR_CHEST_BOAT");
 
+	// Up to Minecraft 26.4
+	public static final EntityType FROSTBITE = find(-1, CompMaterial.FROSTBITE_SPAWN_EGG, "FROSTBITE");
+	public static final EntityType ICE_BALL = find(-1, null, "ICE_BALL");
+
 	/** @deprecated removed */
 	@Deprecated
 	public static final EntityType WEATHER = find(-1, null, "WEATHER");

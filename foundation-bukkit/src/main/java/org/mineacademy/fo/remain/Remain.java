@@ -1,6 +1,5 @@
 package org.mineacademy.fo.remain;
 
-import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -137,6 +136,8 @@ public final class Remain extends RemainCore {
 	 * Stores player cooldowns for old MC versions
 	 */
 	private final static Map<UUID /*Player*/, Map<Material, Integer>> cooldowns = new HashMap<>();
+
+	private static final Class<?> spigotConfigClass = ReflectionUtil.lookupClassSilently("org.spigotmc.SpigotConfig");
 
 	/**
 	 * Must manually unfreeze in your plugin, resolves https://github.com/kangarko/ChatControl/issues/2662
@@ -1383,19 +1384,32 @@ public final class Remain extends RemainCore {
 	}
 
 	/**
-	 * Return the max health configure from spigot
+	 * Return the max health the server allows, from spigot.yml or, on Paper 26.4 and newer, config/paper-global.yml
 	 *
-	 * @return max health, or 2048 if not found
+	 * @return max health, or 2048 on servers without such a setting
 	 */
 	public static double getMaxHealth() {
+		if (spigotConfigClass == null) {
+			if (MinecraftVersion.olderThan(V.v26_1))
+				return 2048.0;
+
+			final Object maxHealth = ReflectionUtil.invoke("value", ReflectionUtil.getStaticFieldContent(ReflectionUtil.lookupClass("net.minecraft.world.entity.ai.attributes.Attributes"), "MAX_HEALTH"));
+
+			return ReflectionUtil.getFieldContent(maxHealth, "maxValue");
+		}
+
 		try {
-			final String health = String.valueOf(Class.forName("org.spigotmc.SpigotConfig").getField("maxHealth").get(null));
+			final String health = String.valueOf(spigotConfigClass.getField("maxHealth").get(null));
 
 			return health.contains(".") ? Double.parseDouble(health) : Integer.parseInt(health);
 
 		} catch (final Throwable t) {
 			return 2048.0;
 		}
+	}
+
+	public static String getMaxHealthSetting() {
+		return spigotConfigClass != null ? "settings.attribute.maxHealth.max in spigot.yml" : "attributes.overrides.minecraft:max_health.max in config/paper-global.yml";
 	}
 
 	/**
@@ -1874,24 +1888,31 @@ public final class Remain extends RemainCore {
 	/**
 	 * Returns if statistics do not save
 	 *
-	 * @return true if stat saving was disabled, false if not or if not running
-	 * Spigot
+	 * @return true if stat saving was disabled in spigot.yml or, on Paper 26.4 and newer, config/paper-global.yml
 	 */
 	public static boolean isStatSavingDisabled() {
-		try {
-			return (boolean) Class.forName("org.spigotmc.SpigotConfig").getField("disableStatSaving").get(null);
+		if (spigotConfigClass == null) {
+			final Class<?> paperConfigClass = ReflectionUtil.lookupClassSilently("io.papermc.paper.configuration.GlobalConfiguration");
 
-		} catch (final ReflectiveOperationException ex) {
-			try {
-				final YamlConfiguration cfg = YamlConfiguration.loadConfiguration(new File("spigot.yml"));
+			if (paperConfigClass == null)
+				return false;
 
-				return cfg.isSet("stats.disable-saving") ? cfg.getBoolean("stats.disable-saving") : false;
-			} catch (final Throwable t) {
-				// No Spigot
-			}
+			final Object globalConfig = ReflectionUtil.invokeStatic(paperConfigClass, "get");
+			final Object stats        = ReflectionUtil.getFieldContent(globalConfig, "stats");
+
+			return ReflectionUtil.getFieldContent(stats, "disableSaving");
 		}
 
-		return false;
+		try {
+			return (boolean) spigotConfigClass.getField("disableStatSaving").get(null);
+
+		} catch (final ReflectiveOperationException ex) {
+			return false;
+		}
+	}
+
+	public static String getStatSavingSetting() {
+		return "stats.disable-saving in " + (spigotConfigClass != null ? "spigot.yml" : "config/paper-global.yml");
 	}
 
 	/**
@@ -2847,16 +2868,19 @@ public final class Remain extends RemainCore {
 	 * @return the item
 	 */
 	public static Item spawnItem(final Location location, final ItemStack item, final Consumer<Item> modifier) {
-		try {
+		if (MinecraftVersion.atLeast(V.v1_20, 4))
+			return location.getWorld().dropItem(location, item, dropped -> {
+				dropped.setPickupDelay(15);
 
-			final Class<?> nmsWorldClass = MinecraftVersion.atLeast(V.v1_21)
-					? ReflectionUtil.lookupClass("net.minecraft.world.level.Level")
-					: Remain.getNMSClass("World", "net.minecraft.world.level.World");
+				if (modifier != null)
+					modifier.accept(dropped);
+			});
+
+		try {
+			final Class<?> nmsWorldClass = Remain.getNMSClass("World", "net.minecraft.world.level.World");
 			final Class<?> nmsStackClass = Remain.getNMSClass("ItemStack", "net.minecraft.world.item.ItemStack");
 			final Class<?> nmsEntityClass = Remain.getNMSClass("Entity", "net.minecraft.world.entity.Entity");
-			final Class<?> nmsItemClass = MinecraftVersion.atLeast(V.v1_21)
-					? ReflectionUtil.lookupClass("net.minecraft.world.entity.item.ItemEntity")
-					: Remain.getNMSClass("EntityItem", "net.minecraft.world.entity.item.EntityItem");
+			final Class<?> nmsItemClass = Remain.getNMSClass("EntityItem", "net.minecraft.world.entity.item.EntityItem");
 
 			final Constructor<?> entityConstructor = nmsItemClass.getConstructor(nmsWorldClass, double.class, double.class, double.class, nmsStackClass);
 
@@ -2882,8 +2906,7 @@ public final class Remain extends RemainCore {
 				modifier.accept((Item) bukkitItem);
 
 			{ // add to the world + call event
-				final String addEntityMethod = MinecraftVersion.atLeast(V.v1_21) ? "addEntityToWorld" : "addEntity";
-				final Method addEntity = location.getWorld().getClass().getMethod(addEntityMethod, nmsEntityClass, SpawnReason.class);
+				final Method addEntity = location.getWorld().getClass().getMethod("addEntity", nmsEntityClass, SpawnReason.class);
 				addEntity.invoke(location.getWorld(), nmsEntity, SpawnReason.CUSTOM);
 			}
 
