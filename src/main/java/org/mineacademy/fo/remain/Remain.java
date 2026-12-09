@@ -728,6 +728,14 @@ public final class Remain {
 	 */
 	@Deprecated
 	public static Item spawnItem(final Location location, final ItemStack item, final Consumer<Item> modifier) {
+		if (MinecraftVersion.newerThan(V.v1_20) || (MinecraftVersion.equals(V.v1_20) && MinecraftVersion.getSubversion() >= 4))
+			return location.getWorld().dropItem(location, item, dropped -> {
+				dropped.setPickupDelay(15);
+
+				if (modifier != null)
+					modifier.accept(dropped);
+			});
+
 		try {
 
 			final Class<?> nmsWorldClass = getNMSClass("World", "net.minecraft.world.level.World");
