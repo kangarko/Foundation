@@ -323,7 +323,7 @@ public class NBTReflectionUtil {
 			final Object nbt = ClassWrapper.NMS_NBTTAGCOMPOUND.getClazz().newInstance();
 			Object answer;
 			if (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC1_21_R5)) {
-				final Object output = ReflectionMethod.NMS_GET_TAG_VALUE_OUTPUT.run(null, problemReporter, registry_access);
+				final Object output = createValueOutput();
 
 				ReflectionMethod.NMS_ENTITY_GET_NBT_1216.run(nmsEntity, output);
 
@@ -348,7 +348,7 @@ public class NBTReflectionUtil {
 	public static Object setEntityNBTTag(Object nbtTag, Object nmsEntity) {
 		try {
 			if (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC1_21_R5)) {
-				final Object valueInputTag = ReflectionMethod.NMS_GET_TAG_VALUE_INPUT.run(null, problemReporter, registry_access, nbtTag);
+				final Object valueInputTag = createValueInput(nbtTag);
 
 				ReflectionMethod.NMS_ENTITY_SET_NBT_1216.run(nmsEntity, valueInputTag);
 			} else
@@ -385,7 +385,7 @@ public class NBTReflectionUtil {
 
 			Object answer = null;
 			if (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC1_21_R5)) {
-				final Object output = ReflectionMethod.NMS_GET_TAG_VALUE_OUTPUT.run(null, problemReporter, registry_access);
+				final Object output = createValueOutput();
 
 				ReflectionMethod.TILEENTITY_GET_NBT_1216.run(o, output);
 
@@ -425,7 +425,7 @@ public class NBTReflectionUtil {
 				o = ReflectionMethod.NMS_WORLD_GET_TILEENTITY.run(nmsworld, pos);
 			}
 			if (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC1_21_R5)) {
-				final Object valueInput = ReflectionMethod.NMS_GET_TAG_VALUE_INPUT.run(null, problemReporter, registry_access, comp);
+				final Object valueInput = createValueInput(comp);
 
 				ReflectionMethod.TILEENTITY_SET_NBT_1216.run(o, valueInput);
 			} else if (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC1_20_R4))
@@ -775,6 +775,14 @@ public class NBTReflectionUtil {
 		if (obj instanceof Optional<?>)
 			return ((Optional<Object>) obj).orElseGet(() -> getDefaultValue(type));
 		return obj;
+	}
+
+	private static Object createValueOutput() {
+		return (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC26_4) ? ReflectionMethod.NMS_GET_TAG_VALUE_OUTPUT_264 : ReflectionMethod.NMS_GET_TAG_VALUE_OUTPUT).run(null, problemReporter, registry_access);
+	}
+
+	private static Object createValueInput(final Object compound) {
+		return (MinecraftVersion.isAtLeastVersion(MinecraftVersion.MC26_4) ? ReflectionMethod.NMS_GET_TAG_VALUE_INPUT_264 : ReflectionMethod.NMS_GET_TAG_VALUE_INPUT).run(null, problemReporter, registry_access, compound);
 	}
 
 	private static Object getDefaultValue(ReflectionMethod type) {

@@ -255,6 +255,11 @@ public final class CompPotionEffectType {
 	public static final PotionEffectType BREATH_OF_THE_NAUTILUS = find("BREATH_OF_THE_NAUTILUS");
 
 	/**
+	 * Freezing (26.4+)
+	 */
+	public static final PotionEffectType FREEZING = find("FREEZING");
+
+	/**
 	 * Get the potion by name
 	 *
 	 * @param name

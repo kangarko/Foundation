@@ -256,6 +256,8 @@ public final class Remain {
 	 */
 	private final static StrictMap<UUID /*Player*/, StrictMap<Material, Integer>> cooldowns = new StrictMap<>();
 
+	private static final Class<?> spigotConfigClass = lookupClassOrNull("org.spigotmc.SpigotConfig");
+
 	/**
 	 * The internal private section path data class
 	 */
@@ -3039,13 +3041,22 @@ public final class Remain {
 	}
 
 	/**
-	 * Return the max health configure from spigot
+	 * Return the max health the server allows, from spigot.yml or, on Paper 26.4 and newer, config/paper-global.yml
 	 *
-	 * @return max health, or 2048 if not found
+	 * @return max health, or 2048 on servers without such a setting
 	 */
 	public static double getMaxHealth() {
+		if (spigotConfigClass == null) {
+			if (MinecraftVersion.olderThan(V.v26_1))
+				return 2048.0;
+
+			final Object maxHealth = ReflectionUtil.invoke("value", ReflectionUtil.getStaticFieldContent(ReflectionUtil.lookupClass("net.minecraft.world.entity.ai.attributes.Attributes"), "MAX_HEALTH"));
+
+			return ReflectionUtil.getFieldContent(maxHealth, "maxValue");
+		}
+
 		try {
-			final String health = String.valueOf(Class.forName("org.spigotmc.SpigotConfig").getField("maxHealth").get(null));
+			final String health = String.valueOf(spigotConfigClass.getField("maxHealth").get(null));
 
 			return health.contains(".") ? Double.parseDouble(health) : Integer.parseInt(health);
 
@@ -3054,27 +3065,47 @@ public final class Remain {
 		}
 	}
 
+	public static String getMaxHealthSetting() {
+		return spigotConfigClass != null ? "settings.attribute.maxHealth.max in spigot.yml" : "attributes.overrides.minecraft:max_health.max in config/paper-global.yml";
+	}
+
 	/**
 	 * Returns if statistics do not save
 	 *
-	 * @return true if stat saving was disabled, false if not or if not running
-	 * Spigot
+	 * @return true if stat saving was disabled in spigot.yml or, on Paper 26.4 and newer, config/paper-global.yml
 	 */
 	public static boolean isStatSavingDisabled() {
-		try {
-			return (boolean) Class.forName("org.spigotmc.SpigotConfig").getField("disableStatSaving").get(null);
+		if (spigotConfigClass == null) {
+			final Class<?> paperConfigClass = lookupClassOrNull("io.papermc.paper.configuration.GlobalConfiguration");
 
-		} catch (final ReflectiveOperationException ex) {
-			try {
-				final YamlConfiguration cfg = YamlConfiguration.loadConfiguration(new File("spigot.yml"));
+			if (paperConfigClass == null)
+				return false;
 
-				return cfg.isSet("stats.disable-saving") ? cfg.getBoolean("stats.disable-saving") : false;
-			} catch (final Throwable t) {
-				// No Spigot
-			}
+			final Object globalConfig = ReflectionUtil.invokeStatic(paperConfigClass, "get");
+			final Object stats        = ReflectionUtil.getFieldContent(globalConfig, "stats");
+
+			return ReflectionUtil.getFieldContent(stats, "disableSaving");
 		}
 
-		return false;
+		try {
+			return (boolean) spigotConfigClass.getField("disableStatSaving").get(null);
+
+		} catch (final ReflectiveOperationException ex) {
+			return false;
+		}
+	}
+
+	public static String getStatSavingSetting() {
+		return "stats.disable-saving in " + (spigotConfigClass != null ? "spigot.yml" : "config/paper-global.yml");
+	}
+
+	private static Class<?> lookupClassOrNull(final String path) {
+		try {
+			return Class.forName(path);
+
+		} catch (final ClassNotFoundException ex) {
+			return null;
+		}
 	}
 
 	/**
