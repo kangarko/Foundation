@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.bukkit.inventory.ItemStack;
-import org.mineacademy.fo.ValidCore;
 import org.mineacademy.fo.collection.SerializedMap;
 import org.mineacademy.fo.exception.FoException;
 import org.mineacademy.fo.menu.model.ItemCreator;
@@ -151,24 +150,44 @@ public final class ItemTemplate implements ConfigSerializable {
 	}
 
 	/**
-	 * Loads a template from a config section, throwing a clear error when
-	 * the Material or Name key is missing or the material name is unknown.
+	 * Loads a template from a config section, throwing a clear error without a
+	 * stack trace when the Material or Name key is missing, the material name is
+	 * unknown, Glow is not true or false or Custom_Model_Data is not a whole number.
 	 *
 	 * @param map
 	 * @return
 	 */
 	public static ItemTemplate deserialize(final SerializedMap map) {
 		final String materialName = map.getString("Material");
-		ValidCore.checkNotEmpty(materialName, "Missing the 'Material' key for the item template: " + map);
+
+		if (materialName == null || materialName.trim().isEmpty())
+			throw new FoException("Missing the 'Material' key for the item template: " + map, false);
 
 		final CompMaterial material = CompMaterial.fromString(materialName);
 
 		if (material == null)
-			throw new FoException("Unknown material '" + materialName + "' for the item template: " + map + ". See https://mineacademy.org/materials for valid names.");
+			throw new FoException("Unknown material '" + materialName + "' for the item template: " + map + ". See https://mineacademy.org/materials for valid names.", false);
 
 		final String name = map.getString("Name");
-		ValidCore.checkNotNull(name, "Missing the 'Name' key for the item template: " + map);
 
-		return new ItemTemplate(material, name, map.getStringList("Lore", new ArrayList<>()), map.getBoolean("Glow", false), map.getInteger("Custom_Model_Data", 0));
+		if (name == null)
+			throw new FoException("Missing the 'Name' key for the item template: " + map, false);
+
+		final boolean glow = readStrict(map, "Glow", Boolean.class, false, "true or false in lowercase without quotes");
+		final int modelData = readStrict(map, "Custom_Model_Data", Integer.class, 0, "a whole number");
+
+		return new ItemTemplate(material, name, map.getStringList("Lore", new ArrayList<>()), glow, modelData);
+	}
+
+	private static <T> T readStrict(final SerializedMap map, final String key, final Class<T> type, final T valueWhenMissing, final String expected) {
+		final Object raw = map.getObject(key);
+
+		if (raw == null)
+			return valueWhenMissing;
+
+		if (!type.isInstance(raw))
+			throw new FoException("Set " + key + " to " + expected + " for the item template: " + map, false);
+
+		return type.cast(raw);
 	}
 }

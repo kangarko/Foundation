@@ -498,7 +498,7 @@ public abstract class FileConfig extends ConfigSection {
 			return def;
 
 		if (!(raw instanceof Boolean))
-			throw new FoException("Set " + this.buildPathPrefix(path) + " to true or false in lowercase without quotes, got: '" + raw + "'", false);
+			throw new FoException("Set " + this.buildPathPrefix(path) + (this.file != null ? " in " + this.file.getName() : "") + " to true or false in lowercase without quotes, got: '" + raw + "'", false);
 
 		return (Boolean) raw;
 	}

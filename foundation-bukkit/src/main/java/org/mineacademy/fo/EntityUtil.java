@@ -16,6 +16,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Animals;
+import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Bee;
 import org.bukkit.entity.Creature;
@@ -38,6 +39,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.util.Vector;
+import org.mineacademy.fo.MinecraftVersion.V;
 import org.mineacademy.fo.collection.ExpiringMap;
 import org.mineacademy.fo.exception.FoException;
 import org.mineacademy.fo.model.HookManager;
@@ -172,7 +174,7 @@ public final class EntityUtil {
 	/**
 	 * Return the player behind the given damager entity: the player himself, the shooter
 	 * of a projectile, the igniter of a primed TNT (following a flaming arrow back to its
-	 * shooter) or the owner of a tamed animal.
+	 * shooter), the thrower of a lingering potion cloud or the owner of a tamed animal.
 	 *
 	 * @param damager typically from EntityDamageByEntityEvent#getDamager()
 	 * @return the attacking player, or null if the damage cannot be attributed to one
@@ -189,6 +191,9 @@ public final class EntityUtil {
 
 			return source != null && source != damager ? findPlayerAttacker(source) : null;
 		}
+
+		if (MinecraftVersion.atLeast(V.v1_9) && damager instanceof AreaEffectCloud && ((AreaEffectCloud) damager).getSource() instanceof Player)
+			return (Player) ((AreaEffectCloud) damager).getSource();
 
 		if (damager instanceof Tameable && ((Tameable) damager).getOwner() instanceof Player)
 			return (Player) ((Tameable) damager).getOwner();

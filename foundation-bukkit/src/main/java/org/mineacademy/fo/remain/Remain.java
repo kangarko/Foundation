@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -78,6 +79,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Score;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.mineacademy.fo.ChatUtil;
 import org.mineacademy.fo.CommonCore;
@@ -283,6 +285,11 @@ public final class Remain extends RemainCore {
 	 * Does the current server version support spawn egg meta?
 	 */
 	private static boolean hasSpawnEggMeta = true;
+
+	/**
+	 * The materials a player walks through, used to aim before Minecraft 1.13.2
+	 */
+	private static Set<Material> passableMaterials;
 
 	/**
 	 * Does the current server version support advancements?
@@ -1752,6 +1759,66 @@ public final class Remain extends RemainCore {
 	}
 
 	/**
+	 * Return the first block within the radius that the entity looks at and that has a
+	 * solid body, or null when there is none. See {@link #getLastTwoSolidTargetBlocks(LivingEntity, int)}.
+	 *
+	 * @param entity
+	 * @param radius
+	 * @return
+	 */
+	public static Block getSolidTargetBlock(final LivingEntity entity, final int radius) {
+		final List<Block> blocks = getLastTwoSolidTargetBlocks(entity, radius);
+
+		return blocks == null ? null : blocks.get(1);
+	}
+
+	/**
+	 * Return the first block within the radius that the entity looks at and that has a
+	 * solid body, looking through air, liquids, tall grass, flowers and every other block
+	 * a player walks through, together with the block in front of the face the entity
+	 * looks at, in that order, as Bukkit's getLastTwoTargetBlocks does. Returns null when
+	 * no solid block is in range. Traces the block colliders since Minecraft 1.13.2 and
+	 * skips the non solid materials before that.
+	 *
+	 * @param entity
+	 * @param radius
+	 * @return the block in front of the hit face and the hit block, or null
+	 */
+	public static List<Block> getLastTwoSolidTargetBlocks(final LivingEntity entity, final int radius) {
+		try {
+			final Location eye = entity.getEyeLocation();
+			final RayTraceResult result = entity.getWorld().rayTraceBlocks(eye, eye.getDirection(), radius, FluidCollisionMode.NEVER, true);
+
+			if (result == null)
+				return null;
+
+			final Block hit = result.getHitBlock();
+
+			return Arrays.asList(hit.getRelative(result.getHitBlockFace()), hit);
+
+		} catch (final NoSuchMethodError | NoClassDefFoundError err) {
+			final Set<Material> passable = getPassableMaterials();
+			final List<Block> blocks = entity.getLastTwoTargetBlocks(passable, radius);
+
+			return blocks.size() < 2 || passable.contains(blocks.get(1).getType()) ? null : blocks;
+		}
+	}
+
+	private static Set<Material> getPassableMaterials() {
+		if (passableMaterials == null) {
+			final Set<Material> materials = new HashSet<>();
+
+			for (final Material material : Material.values())
+				if (!material.name().startsWith("LEGACY_") && !material.isSolid())
+					materials.add(material);
+
+			passableMaterials = materials;
+		}
+
+		return passableMaterials;
+	}
+
+	/**
 	 * Return the top inventory of the player's open inventory
 	 *
 	 * @param player
@@ -2657,6 +2724,49 @@ public final class Remain extends RemainCore {
 			} catch (final Throwable t) {
 				CommonCore.logTimed(60 * 60, "Failed to set TNT source to " + source.getName() + ", kill attribution will be lost. This message only shows once per hour.");
 			}
+		}
+	}
+
+	/**
+	 * Make the given player the killer of the entity for the next 100 ticks, as if he
+	 * had just hurt it, so a death that follows (a fall, lava, the void) is credited to
+	 * him through LivingEntity#getKiller. The API exists on Paper only; elsewhere the
+	 * call does nothing and returns false.
+	 *
+	 * @param entity
+	 * @param killer
+	 * @return true if the server took the killer
+	 */
+	public static boolean setKiller(final LivingEntity entity, final Player killer) {
+		try {
+			entity.setKiller(killer);
+
+			return true;
+
+		} catch (final NoSuchMethodError err) {
+			return false;
+		}
+	}
+
+	/**
+	 * Return true if no player in survival can ever break this block, such as bedrock,
+	 * barriers, command blocks, end portal frames and portals. Reads the block hardness,
+	 * which is negative for those, and falls back to a fixed list before Minecraft 1.13,
+	 * where Material#getHardness does not exist.
+	 *
+	 * @param block
+	 * @return
+	 */
+	public static boolean isUnbreakable(final Block block) {
+		try {
+			return block.getType().getHardness() < 0;
+
+		} catch (final NoSuchMethodError err) {
+			final CompMaterial material = CompMaterial.fromMaterial(block.getType());
+
+			return material == CompMaterial.BEDROCK || material == CompMaterial.BARRIER || material == CompMaterial.STRUCTURE_BLOCK
+					|| material == CompMaterial.COMMAND_BLOCK || material == CompMaterial.CHAIN_COMMAND_BLOCK || material == CompMaterial.REPEATING_COMMAND_BLOCK
+					|| material == CompMaterial.END_PORTAL_FRAME || material == CompMaterial.END_PORTAL || material == CompMaterial.END_GATEWAY || material == CompMaterial.NETHER_PORTAL;
 		}
 	}
 

@@ -37,7 +37,10 @@ public interface FoundationPlugin {
 	 * @param throwable
 	 */
 	default void displayError(Throwable throwable) {
-		Debugger.printStackTrace(throwable);
+		final Throwable mistake = CommonCore.findUserMistake(throwable);
+
+		if (mistake == null)
+			Debugger.printStackTrace(throwable);
 
 		CommonCore.log(
 				"&4    ___                  _ ",
@@ -68,7 +71,10 @@ public interface FoundationPlugin {
 
 		throwable = CommonCore.getRootCause(throwable);
 
-		if (!(throwable instanceof HandledException)) {
+		if (mistake != null)
+			CommonCore.log(" &cError: " + mistake.getMessage());
+
+		else if (!(throwable instanceof HandledException)) {
 			String error = "Unable to get the error message, search above.";
 			if (throwable.getMessage() != null && !throwable.getMessage().isEmpty() && !throwable.getMessage().equals("null"))
 				error = throwable.getMessage();
