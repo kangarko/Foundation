@@ -86,14 +86,9 @@ public final class ReloadCommand extends SimpleCommandCore {
 			command.tellSuccess(Lang.component("command-reload-success"));
 
 		} catch (final Throwable t) {
-			final Throwable mistake = CommonCore.findUserMistake(t);
-
 			command.tellError(Lang.component("command-reload-fail", "error", t.getMessage() != null ? t.getMessage() : "unknown"));
 
-			if (mistake == null)
-				t.printStackTrace();
-			else if (!command.audience.isConsole())
-				CommonCore.warning(mistake.getMessage());
+			t.printStackTrace();
 		}
 	}
 

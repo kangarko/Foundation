@@ -283,7 +283,6 @@ public final class ConfigItems<T extends YamlConfig> {
 
 		// Create a new instance of our item
 		T item = null;
-		boolean errorHandled = false;
 
 		try {
 
@@ -322,14 +321,7 @@ public final class ConfigItems<T extends YamlConfig> {
 						item = constructor.newInstance();
 
 				} catch (final Throwable t) {
-					final Throwable mistake = CommonCore.findUserMistake(t);
-
-					if (mistake == null)
-						throw new FoException(t, "Failed to load " + (this.type == null ? prototypeClass.getSimpleName() : this.type) + " " + name + " from " + constructor, false);
-
-					CommonCore.warning("Failed to load " + (this.type == null ? prototypeClass.getSimpleName() : this.type) + " " + name + ": " + mistake.getMessage());
-
-					errorHandled = true;
+					throw new FoException(t, "Failed to load " + (this.type == null ? prototypeClass.getSimpleName() : this.type) + " " + name + " from " + constructor, false);
 				}
 			}
 
@@ -353,8 +345,7 @@ public final class ConfigItems<T extends YamlConfig> {
 			CommonCore.throwError(t, "Failed to load " + name + (this.singleFile ? "" : " from " + this.folder));
 		}
 
-		if (!errorHandled)
-			ValidCore.checkNotNull(item, "Failed to initialize " + name + " from " + this.folder);
+		ValidCore.checkNotNull(item, "Failed to initialize " + name + " from " + this.folder);
 
 		return item;
 	}
